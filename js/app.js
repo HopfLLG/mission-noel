@@ -24,7 +24,7 @@ function vStart() {
     if (++taps === 5 && !S.hid.includes('baum')) { toast('🎄 Da fällt etwas aus den Zweigen …'); fund('baum'); }
   };
   const rollen = h('p', { class: 'rollen', 'aria-live': 'polite' });
-  const lieder = SONGS.map((s) => h('button', { type: 'button', lang: 'fr', disabled: fest, onclick: () => { song = s.id; zeigG(); ton('tick'); } }, h('i', { 'aria-hidden': 'true' }, s.emoji), s.title));
+  const lieder = SONGS.map((s) => h('button', { type: 'button', lang: 'fr', disabled: fest, onclick: () => { song = s.id; stimmeLaden(song); zeigG(); ton('tick'); } }, h('i', { 'aria-hidden': 'true' }, s.emoji), s.title));
   const knoepfe = [2, 3, 4].map((k) => h('button', { type: 'button', 'aria-label': `Zu ${['zweit', 'dritt', 'viert'][k - 2]}`, onclick: () => { g = k; zeigG(); ton('tick'); } }, k));
   const zeigG = () => {
     lieder.forEach((b, i) => b.setAttribute('aria-pressed', SONGS[i].id === song));
@@ -61,6 +61,7 @@ function vHaus() {
     h('section', { class: 'stand' }, h('div', {}, h('small', { lang: 'fr' }, `${lied().emoji} ${teamName(S.n)}`), h('b', { lang: 'fr' }, `${ri} ${rn}`)), h('p', {}, nx ? `Noch ${zahl(nx[0] - p)} Punkte bis „${nx[1]}“` : 'Höher geht es nicht.')),
     h('section', { class: 'gebaeude' }, h('div', { class: 'mond', 'aria-hidden': 'true' }), versteck('mond', 'v1'), h('div', { class: 'schornstein' }, versteck('schornstein', 'v2')),
       h('div', { class: 'dach' }, h('h1', { lang: 'fr' }, 'Atelier du Père Noël')), h('div', { class: 'wand' }, h('div', { class: 'fensterreihe' }, ...fensterL), tuer)),
+    h('a', { id: 'klhinweis', class: 'btn rot', href: '#/klasse', hidden: !klLaeuft() }, '⚔️ Klassenspiel läuft: Mitmachen!'), markt(),
     h('section', { class: 'fuss' }, textKnopf(), h('br'), h('p', {}, `Goldene Noten: ${S.hid.length} von 5. Manche sind in diesem Haus versteckt, andere tauchen erst beim Spielen auf.`), h('p', { class: 'beamer' + (beamer ? ' ok' : '') }, beamer ? BEAMER_AN : BEAMER_AUS),
       h('div', { class: 'zwei' }, S.best.finale ? h('a', { class: 'btn klein hell', href: '#/urkunde' }, 'Urkunde ansehen') : null, (S.rs.t || '').trim() ? kopierKnopf() : null, h('a', { class: 'btn klein hell', href: '#/start' }, 'Zum Baum'), h('button', { type: 'button', class: 'btn klein hell', onclick: neustart }, 'Neu anfangen'))));
 }
@@ -157,13 +158,13 @@ function route() {
   const [, a, b] = location.hash.split('/');
   if (!S.n || !S.g || !S.id || !SONGS.some((s) => s.id === S.song)) return vStart();
   stimmeLaden();
-  ({ haus: vHaus, finale: vFinale, urkunde: vUrkunde, spiel: () => vSpiel(b) }[a] || vStart)();
+  ({ haus: vHaus, finale: vFinale, urkunde: vUrkunde, spiel: () => vSpiel(b), extra: () => vExtra(b), klasse: () => vKlasse() }[a] || vStart)();
 }
 $('#ton').addEventListener('click', () => { S.ton = !S.ton; sichern(); kopf(); ton('ok'); });
 addEventListener('hashchange', route);
 route();
 LIVE = liveKanal({
-  msg(m) { if (m.t === 'hallo') melden(Math.random() * 1500); },
+  msg(m) { if (m.t === 'hallo') melden(Math.random() * 1500); else if (m.t === 'spiel') klasseMsg(m); },
   status(ok) { beamer = ok; const e = $('.beamer'); if (e) { e.classList.toggle('ok', ok); e.textContent = ok ? BEAMER_AN : BEAMER_AUS; } if (ok) melden(); },
 });
 setInterval(() => { if (!document.hidden) melden(Math.random() * 3000); }, 25000);

@@ -1,7 +1,7 @@
 // Beamerseite: Wettfahrt der Teams, Klassenziel und Top 5
 'use strict';
 const PRO_TEAM = 4500; // Klassenziel in Punkten je Team
-const MAX_P = 7250, SPEICHER = 'mnoel-tafel-' + RAUM, heute = new Date().toLocaleDateString('de-DE');
+const MAX_P = 8750, SPEICHER = 'mnoel-tafel-' + RAUM, heute = new Date().toLocaleDateString('de-DE');
 let T = new Map(), weg = new Set(), jubel = false;
 try { const s = JSON.parse(localStorage.getItem(SPEICHER)); if (s && s.tag === heute) { T = new Map(s.t); weg = new Set(s.weg); jubel = s.jubel; } } catch { /* neu */ }
 const merken = () => { try { localStorage.setItem(SPEICHER, JSON.stringify({ tag: heute, t: [...T], weg: [...weg], jubel })); } catch { /* egal */ } };
@@ -63,7 +63,7 @@ function malen() {
   $('#top').replaceChildren(...(top.length ? top.map((t) => h('li', {}, h('b', {}, zahl(t.p)), h('span', {}, teamName(t.n)))) : [h('li', { class: 'nix' }, 'Noch keine Punkte')]));
 }
 
-const K = liveKanal({ msg: empfang, status(ok) { const s = $('#status'); s.className = ok ? 'ok' : ''; s.textContent = ok ? 'Live verbunden' : 'Keine Verbindung, neuer Versuch läuft'; if (ok) setTimeout(() => K.sende({ t: 'hallo' }), 200); } });
+const K = liveKanal({ msg(m) { empfang(m); klasseEmpfang(m); }, status(ok) { const s = $('#status'); s.className = ok ? 'ok' : ''; s.textContent = ok ? 'Live verbunden' : 'Keine Verbindung, neuer Versuch läuft'; if (ok) setTimeout(() => K.sende({ t: 'hallo' }), 200); } });
 $('#leeren').onclick = () => {
   const d = fenster(h('h2', {}, 'Tafel leeren?'), h('p', {}, 'Alle Teams verschwinden. Teams, die gerade spielen, tauchen mit ihrem aktuellen Stand gleich wieder auf.'),
     h('div', { class: 'zwei' }, h('button', { type: 'button', class: 'btn klein hell', onclick: () => d.close() }, 'Abbrechen'),

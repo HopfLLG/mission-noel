@@ -22,17 +22,17 @@ const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---------------------------------------------------------------- Spielstand (nur auf dem Gerät)
 const KEY = 'mission-noel-10a';
 let S = laden();
-function laden() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return s; } catch { /* neu */ } return leer(true); }
-function leer(ton) { return { v: 1, n: null, g: 0, start: 0, id: null, song: null, best: {}, rs: {}, hid: [], witz: 0, ton }; }
+function laden() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return { extra: {}, kl: {}, ...s }; } catch { /* neu */ } return leer(true); }
+function leer(ton) { return { v: 1, n: null, g: 0, start: 0, id: null, song: null, best: {}, rs: {}, extra: {}, kl: {}, hid: [], witz: 0, ton }; }
 function sichern() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* privater Modus */ } }
-const summe = () => Object.values(S.best).reduce((a, b) => a + b.pts, 0) + S.hid.length * 50;
+const summe = () => Object.values(S.best).reduce((a, b) => a + b.pts, 0) + S.hid.length * 50 + [...Object.values(S.extra), ...Object.values(S.kl)].reduce((a, b) => a + b, 0);
 const rang = (p = summe()) => [...RAENGE].reverse().find((r) => p >= r[0]);
 function kopf() { $('#punkte').innerHTML = S.n ? `<b>${zahl(summe())}</b> Punkte` : ''; $('#ton').textContent = S.ton ? '🔔' : '🔕'; $('#ton').setAttribute('aria-pressed', S.ton); melden(); }
 // Stand an den Beamer melden (siehe live.js); ohne Verbindung passiert nichts
 let LIVE = null, meldeUhr = null;
 function melden(ms = 300) {
   clearTimeout(meldeUhr);
-  meldeUhr = setTimeout(() => { if (LIVE && S.n) LIVE.sende({ t: 's', id: S.id, n: S.n, g: S.g, l: SONGS.findIndex((s) => s.id === S.song), p: Math.min(7250, summe()), f: SPIELE.map((s) => S.best[s.id]?.stars || 0), z: S.best.finale ? 1 : 0 }); }, ms);
+  meldeUhr = setTimeout(() => { if (LIVE && S.n) LIVE.sende({ t: 's', id: S.id, n: S.n, g: S.g, l: SONGS.findIndex((s) => s.id === S.song), p: Math.min(8750, summe()), f: SPIELE.map((s) => S.best[s.id]?.stars || 0), z: S.best.finale ? 1 : 0 }); }, ms);
 }
 
 // ---------------------------------------------------------------- Töne
@@ -102,28 +102,43 @@ function stimmeLaden(id = S.song) {
   if (!id || window.STIMME?.[id]) return Promise.resolve();
   return stimmLade[id] = stimmLade[id] || new Promise((ok) => { const e = h('script', { src: `stimme/${id}.js` }); e.onload = ok; e.onerror = () => { delete stimmLade[id]; e.remove(); ok(); }; document.head.append(e); });
 }
-let sprecher = null;
-async function sprich(t, langsam = false) {
-  if (!window.STIMME?.[S.song]) await stimmeLaden();
-  const P = window.STIMME?.[S.song], q = P?.k[t.toLowerCase().replace(/’/g, "'")]; if (!q) return false;
-  sprecher = sprecher || new Audio(); sprecher.src = 'data:audio/mpeg;base64,' + P.c[q[langsam ? 1 : 0]];
-  try { await sprecher.play(); return true; } catch { return false; }
+// Ein einziger Spieler: Safari erlaubt ihm nach dem ersten Antippen auch verzögertes Abspielen
+const sprecher = new Audio(), tonUrl = {}; let sprechNr = 0;
+const STILLE = 'data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQgAAAAAAAAAAAAAAA==';
+const still = () => { sprechNr++; sprecher.pause(); };
+async function sprich(t, langsam = false, tempo = 1) { // tempo ≠ 1: verstellte Stimme
+  const nr = ++sprechNr, id = S.song; sprecher.pause();
+  if (!window.STIMME?.[id]) { sprecher.src = STILLE; sprecher.play().catch(() => {}); await stimmeLaden(id); if (nr !== sprechNr) return true; } // Antippen nutzen, solange das Paket lädt
+  const P = window.STIMME?.[id], q = P?.k[t.toLowerCase().replace(/’/g, "'")]; if (!q) return false;
+  const n = q[langsam ? 1 : 0], u = `${id}:${n}`; tonUrl[u] = tonUrl[u] || URL.createObjectURL(new Blob([Uint8Array.from(atob(P.c[n]), (c) => c.charCodeAt(0))], { type: 'audio/mpeg' }));
+  sprecher.src = tonUrl[u]; sprecher.preservesPitch = sprecher.webkitPreservesPitch = tempo === 1; sprecher.defaultPlaybackRate = sprecher.playbackRate = tempo;
+  try { await sprecher.play(); return true; } catch { return nr !== sprechNr; } // abgebrochen, weil schon das Nächste angetippt wurde: kein Fehler
 }
+const sprichEnde = () => new Promise((ok) => { const f = () => { sprecher.removeEventListener('ended', f); sprecher.removeEventListener('pause', f); ok(); }; sprecher.addEventListener('ended', f); sprecher.addEventListener('pause', f); });
 function liedtext() {
-  const s = lied(); let n = 0, langsam = false;
-  const zeile = (l) => h('button', { type: 'button', class: 'zeile', lang: 'fr', onclick: async () => { if (!await sprich(l, langsam)) toast('Die Aufnahme lässt sich gerade nicht abspielen.', 'rot'); } }, h('i', { 'aria-hidden': 'true' }, '▶'), l);
-  const tempo = h('button', { type: 'button', class: 'btn klein hell', 'aria-pressed': 'false', onclick: () => { langsam = !langsam; tempo.setAttribute('aria-pressed', langsam); } }, '🐢 Langsam vorlesen');
+  const s = lied(), knopf = new Map(); let n = 0, langsam = false, zuletzt = null, laeuft = false;
+  const markiere = (l) => { for (const [x, b] of knopf) b.classList.toggle('liest', x === l); };
+  const lies = async (l) => { zuletzt = l; markiere(l); const ok = await sprich(l, langsam); if (!ok) toast('Kein Ton. Prüft das WLAN und tippt noch einmal.', 'rot'); return ok; };
+  const zeile = (l) => { const b = h('button', { type: 'button', class: 'zeile', lang: 'fr', onclick: () => { laeuft = false; lies(l); } }, h('i', { 'aria-hidden': 'true' }, '▶'), l); if (!knopf.has(l)) knopf.set(l, b); return b; };
+  const allesZeigen = () => { alles.textContent = laeuft ? '⏹ Stopp' : '🔊 Lied vorlesen'; };
+  const alles = h('button', { type: 'button', class: 'btn klein gruen', onclick: async () => {
+    if (laeuft) { laeuft = false; still(); return allesZeigen(); }
+    laeuft = true; allesZeigen();
+    for (const l of s.parts.flatMap((p) => (p.ref != null ? s.parts[p.ref].lines : p.lines))) { if (!laeuft || !await lies(l)) break; const nr = sprechNr; await sprichEnde(); if (nr !== sprechNr) break; }
+    laeuft = false; allesZeigen(); markiere(null);
+  } }, '🔊 Lied vorlesen');
+  const tempo = h('button', { type: 'button', class: 'btn klein hell', 'aria-pressed': 'false', onclick: () => { langsam = !langsam; tempo.setAttribute('aria-pressed', langsam); if (zuletzt && !laeuft) lies(zuletzt); } }, '🐢 Langsam');
   const teile = s.parts.map((p) => {
     if (p.ref != null) return h('p', { class: 'refrain' }, '(Refrain)');
     const titel = p.label || (p.type === 'R' ? 'Refrain' : `Strophe ${++n}`);
     return h('div', { class: 'strophe' }, h('h3', {}, titel), ...p.lines.map(zeile));
   });
   const d = fenster(h('h2', {}, `${s.emoji} ${s.title}`),
-    teile.length ? h('div', {}, h('p', {}, 'Tippt auf eine Zeile, um sie zu hören.'), tempo, h('div', { class: 'text' }, ...teile)) : h('p', { class: 'hinweis' }, 'Dieser Liedtext ist urheberrechtlich geschützt und darf nicht online stehen. Ihr bekommt ihn von Mme Hopf.'),
+    teile.length ? h('div', {}, h('p', {}, 'Hört das ganze Lied oder tippt auf einzelne Zeilen.'), h('div', { class: 'zwei links' }, alles, tempo), h('div', { class: 'text' }, ...teile)) : h('p', { class: 'hinweis' }, 'Dieser Liedtext ist urheberrechtlich geschützt und darf nicht online stehen. Ihr bekommt ihn von Mme Hopf.'),
     h('h3', {}, 'Wörterhilfe'), h('dl', { class: 'gloss' }, ...s.gloss.flatMap(([f, x]) => [h('dt', { lang: 'fr' }, f), h('dd', {}, x)])),
     h('p', {}, versteck('text', 'im')), h('button', { type: 'button', class: 'btn klein', onclick: () => d.close() }, 'Schließen'),
     h('p', { class: 'quelle' }, 'Vorlesestimme: künstlich erzeugt mit Voxtral TTS (Mistral AI), CC BY-NC 4.0'));
-  d.addEventListener('close', () => sprecher?.pause());
+  d.addEventListener('close', () => { laeuft = false; still(); });
   d.classList.add('breit'); d.scrollTop = 0;
 }
 const textKnopf = () => h('button', { type: 'button', class: 'btn klein hell textknopf', onclick: liedtext }, '📜 Liedtext und Wörterhilfe');

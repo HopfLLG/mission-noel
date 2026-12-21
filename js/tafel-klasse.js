@@ -21,11 +21,11 @@ function klasseEmpfang(m) {
 }
 function start(art) {
   const teams = aktive(); if (!teams.length) return toast('Noch kein Team dabei. Erst QR-Code scannen und starten.', 'rot');
-  clearInterval(takt); Ku.hidden = false; G = { art, r: lauf(), t0: Date.now() };
+  ablaufSpiel(art); clearInterval(takt); Ku.hidden = false; G = { art, r: lauf(), t0: Date.now() };
   if (art === 'boss') bossStart(teams); else { Object.assign(G, { q: -1, f: 0 }); runde(); }
   let v = performance.now(), n = 0; takt = setInterval(() => { const t = performance.now(), dt = (t - v) / 1000; v = t; if (G?.art === 'boss' && G.ph === 'kampf') { G.rest -= dt; bossMalen(); if (G.rest <= 0) bossEnde(false); } if (++n % 4 === 0) senden(); }, 500);
 }
-function beenden() { clearInterval(takt); G = null; Ku.hidden = true; Ku.replaceChildren(); for (const ms of [0, 800, 2000]) setTimeout(() => { if (!G) K.sende({ t: 'spiel', art: null }); }, ms); }
+function beenden() { clearInterval(takt); G = null; Ku.hidden = true; Ku.replaceChildren(); for (const ms of [0, 800, 2000]) setTimeout(() => { if (!G) K.sende({ t: 'spiel', art: null }); }, ms); ablaufSpielEnde(); }
 const kn = (t, fn, kl = '') => h('button', { type: 'button', class: `btn ${kl}`, onclick: fn }, t);
 const ende = () => kn('Beenden', beenden, 'klein hell');
 
